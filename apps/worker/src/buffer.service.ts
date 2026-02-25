@@ -22,6 +22,9 @@ function sleep(ms: number): Promise<void> {
 @Injectable()
 export class BufferService {
   private readonly buffers: Map<string, BufferEntry> = new Map();
+  // Serializes concurrent flush triggers per device to prevent race conditions
+  private readonly flushLocks: Map<string, Promise<void>> = new Map();
+  
   private readonly intervalMs: number;
   private readonly maxBufferSize: number;
   private readonly debugDelayMs: number;
@@ -35,10 +38,6 @@ export class BufferService {
     this.debugDelayMs = config.flush.debugDelayMs;
   }
 
-  /**
-   * Add an event to the device buffer.
-   * Will trigger flush if buffer is full.
-   */
   addEvent(event: SensorEvent): void {
     let buffer = this.buffers.get(event.deviceId);
     if (!buffer) {
@@ -48,12 +47,9 @@ export class BufferService {
 
     buffer.items.push(event);
 
-    // Start timer if not already running
     if (!buffer.timer) {
-      buffer.timer = setTimeout(() => {
-        buffer!.timer = null;
-        this.flush(event.deviceId);
-      }, this.intervalMs);
+      // Timer triggers a flush, which will handle its own cleanup inside the lock
+      buffer.timer = setTimeout(() => this.flush(event.deviceId), this.intervalMs);
     }
 
     if (buffer.items.length >= this.maxBufferSize) {
@@ -63,48 +59,62 @@ export class BufferService {
 
   /**
    * Flush buffered events for a device to MongoDB.
-   *
-   * Note: this is called from both the timer callback and the size check.
-   * Should be fine since JS is single-threaded... right?
+   * Uses an atomic swap and per-device locking to ensure data integrity.
    */
   async flush(deviceId: string): Promise<void> {
-    const buffer = this.buffers.get(deviceId);
-    const items = buffer?.items;
-    if (!items?.length) return;
+    const existingLock = this.flushLocks.get(deviceId) || Promise.resolve();  
+    
+    const newLock = existingLock.then(async () => {
+      const buffer = this.buffers.get(deviceId);
+      if (!buffer || buffer.items.length === 0) return;
 
-    const toFlush = items;
+      // 1. Prevent redundant flushes by clearing the timer if it exists
+      if (buffer.timer) {
+        clearTimeout(buffer.timer);
+        buffer.timer = null;
+      }
 
-    logger.debug(`Flushing ${toFlush.length} events for ${deviceId}`);
+      // 2. ATOMIC SWAP: Capture reference and replace with fresh array
+      // This ensures addEvent() pushes to a NEW array while we await the write
+      const toFlush = [...buffer.items];
+      buffer.items = [];
 
-    if (this.debugDelayMs > 0) {
-      await sleep(this.debugDelayMs);
-    }
+      logger.debug(`Flushing ${toFlush.length} events for ${deviceId}`);
 
-    try {
-      await this.mongoWriter.writeEvents(deviceId, toFlush);
-    } catch (err) {
-      logger.error(`Flush failed for ${deviceId}: ${(err as Error).message}`);
-      return;
-    }
-    items.length = 0;
+      if (this.debugDelayMs > 0) {
+        await sleep(this.debugDelayMs);
+      }
 
-    if (buffer?.timer) {
-      clearTimeout(buffer.timer);
-      buffer.timer = null;
-    }
+      try {
+        await this.mongoWriter.writeEvents(deviceId, toFlush);
+      } catch (err) {
+        logger.error(`Flush failed for ${deviceId}: ${(err as Error).message}`);
+        // RECOVERY LOGIC: Prepend failed events back to the buffer for the next retry
+        const currentBuffer = this.buffers.get(deviceId);
+        if (currentBuffer) {
+          currentBuffer.items = [...toFlush, ...currentBuffer.items];
+        } else {
+          // If the buffer was deleted, recreate it with the failed events
+          this.buffers.set(deviceId, { items: toFlush, timer: null });
+        }
+      }
+    }).finally(() => {
+      // 3. Memory Management: Clean up lock reference when the chain is empty
+      if (this.flushLocks.get(deviceId) === newLock) {
+        this.flushLocks.delete(deviceId);
+      }
+      
+    });
+
+    this.flushLocks.set(deviceId, newLock);
+    return newLock;
   }
 
-  /**
-   * Flush all remaining buffers — used during shutdown
-   */
   async flushAll(): Promise<void> {
     const deviceIds = Array.from(this.buffers.keys());
-    for (const deviceId of deviceIds) {
-      await this.flush(deviceId);
-    }
+    await Promise.all(deviceIds.map((id) => this.flush(id)));
   }
 
-  /** Visible for testing */
   getBufferSize(deviceId: string): number {
     return this.buffers.get(deviceId)?.items.length ?? 0;
   }
