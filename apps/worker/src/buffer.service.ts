@@ -15,9 +15,6 @@ function sleep(ms: number): Promise<void> {
  * Flush triggers:
  * - Timer: after FLUSH_INTERVAL_MS (default 500ms)
  * - Size: when buffer reaches FLUSH_MAX_BUFFER_SIZE (default 10)
- *
- * Known issues: there might be edge cases with concurrent flushes
- * but it works fine in our dev environment. — Jake, 2024-03
  */
 @Injectable()
 export class BufferService {
