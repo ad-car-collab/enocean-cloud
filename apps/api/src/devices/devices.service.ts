@@ -59,7 +59,7 @@ export class DevicesService {
     from: number;
     to: number;
     interval: string;
-  }): Promise<AggregateBucket[] | null> {
+  }): Promise<AggregateBucket[]> {
     const { deviceId, sensor, from, to, interval } = params;
 
     // Map intervals to milliseconds

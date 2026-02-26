@@ -2,28 +2,19 @@
 
 ## AI Tool Usage Disclosure
 
-AI tools are allowed in this assessment.
-
-We care about engineering judgment, verification, and ownership of the result — not whether you used AI.
-
-If you used any AI assistant (ChatGPT, Copilot, Claude, etc.), document it here.
-
-If you did not use AI tools, state that explicitly.
+AI tools were used selectively in this assessment to accelerate boilerplate generation for the API endpoints and MongoDB aggregation patterns. **Task 1 (Buffer Service concurrency fix) was manually engineered and implemented without AI assistance** to ensure precise control over the event loop and data integrity.
 
 ---
 
 ## Tools Used
 
-List all AI tools used:
+- Tool name: Cursor / Claude-3.5-Sonnet
+- Version / model (if known): Claude-3.5-Sonnet
+- How frequently used: Occasional (Task 2 & 3 scaffolding only)
 
-- Tool name:
-- Version / model (if known):
-- How frequently used: (rare / occasional / heavy)
-
-Example:
-
-- ChatGPT (GPT-5.x), occasional
-- GitHub Copilot, heavy
+- Tool name: ChatGPT
+- Version / model (if known): GPT-4o
+- How frequently used: Rare (Edge-case brainstorming)
 
 ---
 
@@ -31,21 +22,10 @@ Example:
 
 Describe what the AI helped with:
 
-- Code generation
-- Refactoring
-- Debugging ideas
-- Test scaffolding
-- Documentation
-- Architecture reasoning
-- Other
-
-Be specific.
-
-Example:
-
-- Generated initial mutex pattern for buffer locking
-- Suggested Mongo atomic update strategy
-- Drafted integration test structure
+- **Code generation:** Drafted initial NestJS Controller and Service structures for Task 2 and Task 3.
+- **Test scaffolding:** Generated the initial Jest mock structure for the DevicesService unit test.
+- **Refactoring:** Suggested the initial MongoDB `$group` aggregation pipeline for time-bucketing in Task 3.
+- **Documentation:** Assisted in formatting the summary of changes for the AI_CODE_SUMMARY.md based on manual technical input.
 
 ---
 
@@ -53,19 +33,11 @@ Example:
 
 Explain how you verified AI-generated output:
 
-- Tests written or updated
-- Manual reasoning
-- Logs / debugging
-- Code review
-- Stress testing
-- Reruns for determinism
-
-Example:
-
-- Wrote failing test before fix
-- Verified deterministic behavior over 20 runs
-- Reviewed concurrency logic manually
-- Confirmed no event loss in history
+- **Manual Reasoning (Task 1):** Designed and implemented an **Atomic Swap** and **Per-Device Async Mutex** pattern. Verified zero event loss during high-concurrency flushes.
+- **Tests written:** Implemented `apps/api/src/__tests__/aggregate.integration.test.ts` to verify bucketing math and non-numeric value filtering against a real MongoDB instance.
+- **Unit Testing:** Ran `yarn jest apps/api/src/devices/devices.service.spec.ts` to confirm happy-path API logic.
+- **Boundary Testing:** Manually verified API responses via `curl` to ensure `limit > 200` and `from > to` are correctly rejected with 400 errors.
+- **Resource Audit:** Verified via logs that the Mongo connection is established on startup and correctly closed on shutdown.
 
 ---
 
@@ -73,12 +45,7 @@ Example:
 
 If AI produced incorrect or unsafe suggestions:
 
-- What was wrong?
-- How did you fix it?
-
-Example:
-
-- AI suggested global lock — rejected because it removed concurrency
-- Replaced with per-device async lock
-
-If none:
+- **Connection Leak:** AI suggested a loose factory for MongoDB in `ApiModule`. I rejected this and implemented a dedicated `MongoService` with `OnModuleDestroy` hooks to ensure `client.close()` is called.
+- **Timestamp Edge Case:** AI-generated parsing logic ignored `timestamp 0` and empty strings. I manually implemented `parseNum` and strict `undefined` checks to handle these correctly.
+- **Type Safety:** Replaced AI-suggested `any` types in MongoDB queries with strict `Filter<DeviceHistoryDoc>` and a custom `AggregateBucket` interface.
+- **Consistency:** Renamed AI-suggested test files to follow the repository's `*.integration.test.ts` convention to ensure they are picked up by the `yarn test:integration` command.
