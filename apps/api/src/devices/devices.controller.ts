@@ -42,4 +42,41 @@ export class DevicesController {
       limit,
     });
   }
+
+  @Get(':deviceId/sensors/:sensor/aggregate')
+  async getAggregate(
+    @Param('deviceId') deviceId: string,
+    @Param('sensor') sensor: string,
+    @Query('from') fromRaw: string,
+    @Query('to') toRaw: string,
+    @Query('interval') interval: string,
+  ) {
+    const validIntervals = ['1m', '5m', '1h', '1d'];
+    if (!validIntervals.includes(interval)) {
+      throw new BadRequestException(`Interval must be one of: ${validIntervals.join(', ')}`);
+    }
+
+    if (!fromRaw || !toRaw) {
+      throw new BadRequestException('Both from and to timestamps are required');
+    }
+
+    const from = Number(fromRaw);
+    const to = Number(toRaw);
+
+    if (isNaN(from) || isNaN(to)) {
+      throw new BadRequestException('Invalid from/to timestamp format');
+    }
+
+    if (from > to) {
+      throw new BadRequestException('from timestamp cannot be greater than to');
+    }
+
+    return this.devicesService.getSensorAggregate({
+      deviceId,
+      sensor,
+      from,
+      to,
+      interval,
+    });
+  }
 }

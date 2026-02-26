@@ -44,4 +44,22 @@ describe('DevicesService', () => {
     });
     expect(mockCollection.countDocuments).toHaveBeenCalledWith({ deviceId: 'dev-1' });
   });
+
+  it('should return aggregated sensor data', async () => {
+    const mockAgg = [{ ts: 1000, min: 10, max: 20, avg: 15, count: 2 }];
+    mockCollection.aggregate = jest.fn().mockReturnValue({
+      toArray: jest.fn().mockResolvedValue(mockAgg),
+    });
+
+    const result = await service.getSensorAggregate({
+      deviceId: 'dev-1',
+      sensor: 'temp',
+      from: 0,
+      to: 2000,
+      interval: '1m',
+    });
+
+    expect(result).toEqual(mockAgg);
+    expect(mockCollection.aggregate).toHaveBeenCalled();
+  });
 });

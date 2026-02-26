@@ -27,3 +27,16 @@ Format per entry:
     - apps/api/src/devices/devices.controller.ts
     - apps/api/src/devices/devices.service.spec.ts
     - AI_CODE_SUMMARY.md
+
+## 2026-02-25 - Sensor Aggregation (Task 3)
+- **Tool used:** Cursor / Claude-3.5-Sonnet
+- **What was generated:** Basic MongoDB `$group` pipeline structure.
+- **Modifications made:** 
+    - **Data Integrity:** Added `$match` stage with `$type: 'number'` to prevent non-numeric values from polluting averages (Senior oversight).
+    - **Type Safety:** Defined `AggregateBucket` interface and typed the `aggregate<T>` call.
+    - **Testing:** Implemented a full integration test against real MongoDB to verify bucketing math and filter logic.
+- **Files affected:** 
+    - apps/api/src/devices/devices.service.ts
+    - apps/api/src/devices/devices.controller.ts
+    - apps/api/src/__tests__/aggregate.integration.test.ts
+    - AI_CODE_SUMMARY.md
